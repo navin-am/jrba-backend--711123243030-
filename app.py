@@ -1,19 +1,30 @@
 import os
 import sqlite3
+import hmac
+from functools import wraps
 
 from flask import Flask, jsonify, request
 
 
-# AI-assisted reviewed and tested by me.
+# AI-assisted: reviewed and tested by me.
 
 app = Flask(__name__)
 
+# 1. APPLICATION CONFIGURATION
+
+API_KEY = os.environ.get("LIBRARY_API_KEY", "kalvi-dev-key")
+
 DB_PATH = os.environ.get("LIBRARY_DB", "library.db")
 
+ALLOWED_CATEGORIES = {
+    "tamil": "Tamil",
+    "fiction": "Fiction",
+    "biography": "Biography",
+    "science": "Science"
+}
 
-# --------------------------------------------------
-# 1. DATABASE CONNECTION
-# --------------------------------------------------
+
+# 2. DATABASE CONNECTION
 
 def get_db():
     db = sqlite3.connect(DB_PATH)
@@ -22,75 +33,187 @@ def get_db():
     return db
 
 
-# --------------------------------------------------
-# 2. DATABASE INITIALIZATION
-# --------------------------------------------------
+# 3. DATABASE INITIALIZATION
 
 def init_db():
     db = get_db()
 
-    with open("schema.sql", "r", encoding="utf-8") as file:
-        db.executescript(file.read())
+    try:
+        with open("schema.sql", "r", encoding="utf-8") as file:
+            db.executescript(file.read())
 
-    with open("seed.sql", "r", encoding="utf-8") as file:
-        db.executescript(file.read())
+        with open("seed.sql", "r", encoding="utf-8") as file:
+            db.executescript(file.read())
 
-    db.close()
+        db.commit()
+
+    finally:
+        db.close()
 
 
-# --------------------------------------------------
-# 3. BOOK RESPONSE WITH AVAILABLE COPIES
-# --------------------------------------------------
+# 4. API KEY SECURITY
+
+# AI-assisted: API key verification.
+def require_api_key():
+    supplied_key = request.headers.get("X-API-Key")
+
+    if not supplied_key or not hmac.compare_digest(
+        supplied_key,
+        API_KEY
+    ):
+        return jsonify({
+            "error": "Invalid or missing API key"
+        }), 401
+
+    return None
+
+
+def protected_endpoint(function):
+
+    @wraps(function)
+    def wrapper(*args, **kwargs):
+
+        error = require_api_key()
+
+        if error is not None:
+            return error
+
+        return function(*args, **kwargs)
+
+    return wrapper
+
+
+# 5. INPUT VALIDATION
+
+# AI-assisted: validates book input before database operations.
+def validate_book_data(data):
+
+    errors = {}
+    cleaned_data = {}
+
+    title = data.get("title")
+
+    if not isinstance(title, str) or not title.strip():
+        errors["title"] = "Title is required"
+
+    elif len(title.strip()) > 200:
+        errors["title"] = "Title must not exceed 200 characters"
+
+    else:
+        cleaned_data["title"] = title.strip()
+
+    author = data.get("author")
+
+    if not isinstance(author, str) or not author.strip():
+        errors["author"] = "Author is required"
+
+    elif len(author.strip()) > 200:
+        errors["author"] = "Author must not exceed 200 characters"
+
+    else:
+        cleaned_data["author"] = author.strip()
+
+    category = data.get("category")
+
+    if not isinstance(category, str):
+        errors["category"] = "Invalid category"
+
+    else:
+        normalized_category = category.strip().lower()
+
+        if normalized_category not in ALLOWED_CATEGORIES:
+            errors["category"] = "Invalid category"
+
+        else:
+            cleaned_data["category"] = ALLOWED_CATEGORIES[
+                normalized_category
+            ]
+
+    copies = data.get("copies")
+
+    if type(copies) is not int or not 0 <= copies <= 50:
+        errors["copies"] = (
+            "Copies must be an integer between 0 and 50"
+        )
+
+    else:
+        cleaned_data["copies"] = copies
+
+    return errors, cleaned_data
+
+
+# 6. JSON REQUEST VALIDATION
+
+def get_json_body():
+
+    if not request.is_json:
+        return None, jsonify({
+            "error": "Request body must be JSON"
+        }), 400
+
+    data = request.get_json(silent=True)
+
+    if not isinstance(data, dict):
+        return None, jsonify({
+            "error": "Request body must be JSON"
+        }), 400
+
+    return data, None, None
+
+
+# 7. BOOK RESPONSE WITH AVAILABLE COPIES
 
 def get_book(book_id):
+
     db = get_db()
 
-    book = db.execute(
-        """
-        SELECT
-            b.id,
-            b.title,
-            b.author,
-            b.category,
-            b.copies,
-            b.copies - COUNT(l.id) AS available
-        FROM books AS b
-        LEFT JOIN loans AS l
-            ON b.id = l.book_id
-            AND l.returned_on IS NULL
-        WHERE b.id = ?
-        GROUP BY b.id
-        """,
-        (book_id,)
-    ).fetchone()
+    try:
+        book = db.execute(
+            """
+            SELECT
+                b.id,
+                b.title,
+                b.author,
+                b.category,
+                b.copies,
+                b.copies - COUNT(l.id) AS available
+            FROM books AS b
+            LEFT JOIN loans AS l
+                ON b.id = l.book_id
+                AND l.returned_on IS NULL
+            WHERE b.id = ?
+            GROUP BY b.id
+            """,
+            (book_id,)
+        ).fetchone()
 
-    db.close()
+        return dict(book) if book else None
 
-    return dict(book) if book else None
+    finally:
+        db.close()
 
 
-# --------------------------------------------------
-# 4. HEALTH ENDPOINT
-# --------------------------------------------------
+# 8. HOME ENDPOINT
 
-# Home route
 @app.route("/", methods=["GET"])
 def home():
+
     return jsonify({
         "message": "Kalvi Reading Room API is running"
     }), 200
 
 
-# Health route
+# 9. HEALTH ENDPOINT
+
 @app.route("/health", methods=["GET"])
 def health():
-    return jsonify({"status": "ok"}), 200
+
+    return jsonify({
+        "status": "ok"
+    }), 200
 
 
-
-# --------------------------------------------------
-# 5. GET ALL BOOKS WITH FILTERS
-# --------------------------------------------------
+# 10. GET ALL BOOKS WITH FILTERS
 
 @app.route("/books", methods=["GET"])
 def get_books():
@@ -130,21 +253,21 @@ def get_books():
 
     db = get_db()
 
-    books = db.execute(sql, parameters).fetchall()
+    try:
+        books = db.execute(sql, parameters).fetchall()
 
-    db.close()
+        result = [dict(book) for book in books]
 
-    result = [dict(book) for book in books]
+        return jsonify({
+            "count": len(result),
+            "books": result
+        }), 200
 
-    return jsonify({
-        "count": len(result),
-        "books": result
-    }), 200
+    finally:
+        db.close()
 
 
-# --------------------------------------------------
-# 6. GET ONE BOOK
-# --------------------------------------------------
+# 11. GET ONE BOOK
 
 @app.route("/books/<int:book_id>", methods=["GET"])
 def get_single_book(book_id):
@@ -152,149 +275,194 @@ def get_single_book(book_id):
     book = get_book(book_id)
 
     if book is None:
-        return jsonify({"error": "Book not found"}), 404
+        return jsonify({
+            "error": "Book not found"
+        }), 404
 
     return jsonify(book), 200
 
 
-# --------------------------------------------------
-# 7. CREATE A BOOK
-# --------------------------------------------------
+# 12. CREATE A BOOK
 
 @app.route("/books", methods=["POST"])
+@protected_endpoint
 def create_book():
 
-    data = request.get_json(silent=True)
+    data, error_response, status_code = get_json_body()
 
-    if not isinstance(data, dict):
-        return jsonify({"error": "JSON object required"}), 400
+    if error_response:
+        return error_response, status_code
 
-    required_fields = ["title", "author", "category", "copies"]
+    errors, cleaned_data = validate_book_data(data)
 
-    if any(field not in data for field in required_fields):
-        return jsonify({"error": "Missing required fields"}), 400
+    if errors:
+        return jsonify({
+            "error": "Validation failed",
+            "details": errors
+        }), 400
 
     db = get_db()
 
-    cursor = db.execute(
-        """
-        INSERT INTO books (title, author, category, copies)
-        VALUES (?, ?, ?, ?)
-        """,
-        (
-            data["title"],
-            data["author"],
-            data["category"],
-            data["copies"]
+    try:
+        cursor = db.execute(
+            """
+            INSERT INTO books (title, author, category, copies)
+            VALUES (?, ?, ?, ?)
+            """,
+            (
+                cleaned_data["title"],
+                cleaned_data["author"],
+                cleaned_data["category"],
+                cleaned_data["copies"]
+            )
         )
-    )
 
-    db.commit()
+        db.commit()
 
-    book_id = cursor.lastrowid
+        book_id = cursor.lastrowid
 
-    db.close()
+    finally:
+        db.close()
 
     book = get_book(book_id)
 
     return jsonify(book), 201
 
 
-# --------------------------------------------------
-# 8. UPDATE A BOOK
-# --------------------------------------------------
+# 13. UPDATE A BOOK
 
 @app.route("/books/<int:book_id>", methods=["PUT"])
+@protected_endpoint
 def update_book(book_id):
 
-    data = request.get_json(silent=True)
+    data, error_response, status_code = get_json_body()
 
-    if not isinstance(data, dict):
-        return jsonify({"error": "JSON object required"}), 400
+    if error_response:
+        return error_response, status_code
 
-    required_fields = ["title", "author", "category", "copies"]
+    errors, cleaned_data = validate_book_data(data)
 
-    if any(field not in data for field in required_fields):
-        return jsonify({"error": "Missing required fields"}), 400
+    if errors:
+        return jsonify({
+            "error": "Validation failed",
+            "details": errors
+        }), 400
 
     db = get_db()
 
-    existing = db.execute(
-        "SELECT id FROM books WHERE id = ?",
-        (book_id,)
-    ).fetchone()
+    try:
+        existing = db.execute(
+            "SELECT id FROM books WHERE id = ?",
+            (book_id,)
+        ).fetchone()
 
-    if existing is None:
-        db.close()
-        return jsonify({"error": "Book not found"}), 404
+        if existing is None:
+            return jsonify({
+                "error": "Book not found"
+            }), 404
 
-    db.execute(
-        """
-        UPDATE books
-        SET title = ?, author = ?, category = ?, copies = ?
-        WHERE id = ?
-        """,
-        (
-            data["title"],
-            data["author"],
-            data["category"],
-            data["copies"],
-            book_id
+        db.execute(
+            """
+            UPDATE books
+            SET title = ?, author = ?, category = ?, copies = ?
+            WHERE id = ?
+            """,
+            (
+                cleaned_data["title"],
+                cleaned_data["author"],
+                cleaned_data["category"],
+                cleaned_data["copies"],
+                book_id
+            )
         )
-    )
 
-    db.commit()
-    db.close()
+        db.commit()
+
+    finally:
+        db.close()
 
     book = get_book(book_id)
 
     return jsonify(book), 200
 
 
-# --------------------------------------------------
-# 9. DELETE A BOOK
-# --------------------------------------------------
+# 14. DELETE A BOOK
 
 @app.route("/books/<int:book_id>", methods=["DELETE"])
+@protected_endpoint
 def delete_book(book_id):
 
     db = get_db()
 
-    existing = db.execute(
-        "SELECT id FROM books WHERE id = ?",
-        (book_id,)
-    ).fetchone()
+    try:
+        existing = db.execute(
+            "SELECT id FROM books WHERE id = ?",
+            (book_id,)
+        ).fetchone()
 
-    if existing is None:
+        if existing is None:
+            return jsonify({
+                "error": "Book not found"
+            }), 404
+
+        loan = db.execute(
+            "SELECT id FROM loans WHERE book_id = ? LIMIT 1",
+            (book_id,)
+        ).fetchone()
+
+        if loan is not None:
+            return jsonify({
+                "error": "Book cannot be deleted because it has loans"
+            }), 409
+
+        db.execute(
+            "DELETE FROM books WHERE id = ?",
+            (book_id,)
+        )
+
+        db.commit()
+
+    finally:
         db.close()
-        return jsonify({"error": "Book not found"}), 404
-
-    loan = db.execute(
-        "SELECT id FROM loans WHERE book_id = ? LIMIT 1",
-        (book_id,)
-    ).fetchone()
-
-    if loan is not None:
-        db.close()
-
-        return jsonify({
-            "error": "Book cannot be deleted because it has loans"
-        }), 409
-
-    db.execute(
-        "DELETE FROM books WHERE id = ?",
-        (book_id,)
-    )
-
-    db.commit()
-    db.close()
 
     return "", 204
 
 
-# --------------------------------------------------
-# 10. START APPLICATION
-# --------------------------------------------------
+# 15. JSON ERROR HANDLERS
+
+@app.errorhandler(400)
+def bad_request(error):
+
+    return jsonify({
+        "error": "Bad request"
+    }), 400
+
+
+@app.errorhandler(404)
+def not_found(error):
+
+    return jsonify({
+        "error": "Not found"
+    }), 404
+
+
+@app.errorhandler(405)
+def method_not_allowed(error):
+
+    return jsonify({
+        "error": "Method not allowed"
+    }), 405
+
+
+@app.errorhandler(500)
+def internal_server_error(error):
+
+    return jsonify({
+        "error": "Internal server error"
+    }), 500
+
+
+# 16. START APPLICATION
 
 if __name__ == "__main__":
 
