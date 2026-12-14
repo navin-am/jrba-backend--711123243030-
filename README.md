@@ -98,21 +98,7 @@ To retrieve all books:
 
 curl -i http://127.0.0.1:5000/books
 
-Project Structure
-
-project/
-├── app.py
-├── schema.sql
-├── seed.sql
-├── queries.sql
-├── requirements.txt
-├── README.md
-├── .gitignore
-└── .venv/
-
-The ".venv/" directory is local to the development environment and should not be committed to Git.
-
-Developer
+Developer:
 
 Role: Back-end Developer
 Project: Kalvi Reading Room
