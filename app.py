@@ -430,6 +430,204 @@ def delete_book(book_id):
 
 # 15. JSON ERROR HANDLERS
 
+# 15. LOAN ENDPOINTS
+
+from datetime import date
+import loans
+
+
+@app.route("/loans", methods=["POST"])
+@protected_endpoint
+def create_loan():
+
+    data, error_response, status_code = get_json_body()
+
+    if error_response:
+        return error_response, status_code
+
+    book_id = data.get("book_id")
+    member_id = data.get("member_id")
+    borrowed_on = data.get("borrowed_on", date.today().isoformat())
+
+    if type(book_id) is not int or type(member_id) is not int:
+        return jsonify({"error": "Invalid book_id or member_id"}), 400
+
+    try:
+        date.fromisoformat(borrowed_on)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid borrowed_on date"}), 400
+
+    db = get_db()
+
+    try:
+        member = db.execute(
+            "SELECT id FROM members WHERE id = ?",
+            (member_id,)
+        ).fetchone()
+
+        if member is None:
+            return jsonify({"error": "Member not found"}), 404
+
+        book = db.execute(
+            "SELECT id, copies FROM books WHERE id = ?",
+            (book_id,)
+        ).fetchone()
+
+        if book is None:
+            return jsonify({"error": "Book not found"}), 404
+
+        active_loans = db.execute(
+            """
+            SELECT COUNT(*) AS total
+            FROM loans
+            WHERE member_id = ? AND returned_on IS NULL
+            """,
+            (member_id,)
+        ).fetchone()["total"]
+
+        if not loans.can_borrow(active_loans):
+            return jsonify({
+                "error": "Member already has 3 books on loan"
+            }), 409
+
+        borrowed_copies = db.execute(
+            """
+            SELECT COUNT(*) AS total
+            FROM loans
+            WHERE book_id = ? AND returned_on IS NULL
+            """,
+            (book_id,)
+        ).fetchone()["total"]
+
+        if borrowed_copies >= book["copies"]:
+            return jsonify({"error": "No copies available"}), 409
+
+        due_on = loans.due_date(borrowed_on)
+
+        cursor = db.execute(
+            """
+            INSERT INTO loans
+            (book_id, member_id, borrowed_on, due_on, fine)
+            VALUES (?, ?, ?, ?, 0)
+            """,
+            (book_id, member_id, borrowed_on, due_on)
+        )
+
+        db.commit()
+        loan_id = cursor.lastrowid
+
+        result = db.execute(
+            "SELECT * FROM loans WHERE id = ?",
+            (loan_id,)
+        ).fetchone()
+
+        return jsonify(dict(result)), 201
+
+    finally:
+        db.close()
+
+
+@app.route("/loans/<int:loan_id>/return", methods=["POST"])
+@protected_endpoint
+def return_loan(loan_id):
+
+    data, error_response, status_code = get_json_body()
+
+    if error_response:
+        return error_response, status_code
+
+    returned_on = data.get("returned_on", date.today().isoformat())
+
+    try:
+        date.fromisoformat(returned_on)
+    except (ValueError, TypeError):
+        return jsonify({"error": "Invalid returned_on date"}), 400
+
+    db = get_db()
+
+    try:
+        loan = db.execute(
+            "SELECT * FROM loans WHERE id = ?",
+            (loan_id,)
+        ).fetchone()
+
+        if loan is None:
+            return jsonify({"error": "Loan not found"}), 404
+
+        if loan["returned_on"] is not None:
+            return jsonify({"error": "Loan already returned"}), 409
+
+        fine = loans.calculate_fine(
+            loan["due_on"],
+            returned_on
+        )
+
+        db.execute(
+            """
+            UPDATE loans
+            SET returned_on = ?, fine = ?
+            WHERE id = ?
+            """,
+            (returned_on, fine, loan_id)
+        )
+
+        db.commit()
+
+        updated_loan = db.execute(
+            "SELECT * FROM loans WHERE id = ?",
+            (loan_id,)
+        ).fetchone()
+
+        return jsonify(dict(updated_loan)), 200
+
+    finally:
+        db.close()
+
+
+@app.route("/members/<int:member_id>/summary", methods=["GET"])
+def get_member_summary(member_id):
+
+    today = request.args.get("today", date.today().isoformat())
+
+    try:
+        date.fromisoformat(today)
+    except ValueError:
+        return jsonify({"error": "Invalid today date"}), 400
+
+    db = get_db()
+
+    try:
+        member = db.execute(
+            "SELECT id, name FROM members WHERE id = ?",
+            (member_id,)
+        ).fetchone()
+
+        if member is None:
+            return jsonify({"error": "Member not found"}), 404
+
+        member_loans = db.execute(
+            """
+            SELECT due_on, returned_on, fine
+            FROM loans
+            WHERE member_id = ?
+            """,
+            (member_id,)
+        ).fetchall()
+
+        summary = loans.member_summary(
+            [dict(row) for row in member_loans],
+            today
+        )
+
+        return jsonify({
+            "member_id": member["id"],
+            "name": member["name"],
+            **summary
+        }), 200
+
+    finally:
+        db.close()
+
 @app.errorhandler(400)
 def bad_request(error):
 

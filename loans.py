@@ -16,7 +16,7 @@ def days_late(due_on, returned_on):
     """Return how many days after the due date the book came back."""
     due = date.fromisoformat(due_on)
     returned = date.fromisoformat(returned_on)
-    late = (due - returned).days
+    late = (returned -due).days
 
     if late < 0:
         late = 0
@@ -29,7 +29,7 @@ def calculate_fine(due_on, returned_on):
     late = days_late(due_on, returned_on)
     fine = late * FINE_PER_DAY
 
-    if late > MAX_FINE:
+    if fine > MAX_FINE:
         fine = MAX_FINE
 
     return fine
@@ -37,16 +37,17 @@ def calculate_fine(due_on, returned_on):
 
 def can_borrow(active_loans):
     """Check whether a member can borrow another book."""
-    return active_loans <= MAX_ACTIVE_LOANS
+    return active_loans < MAX_ACTIVE_LOANS
 
 
 def is_overdue(due_on, returned_on, today):
     """Check whether a book is overdue."""
     if returned_on is None:
-        return date.fromisoformat(today) > due_on
+        due = date.fromisoformat(due_on)
+        current_date = date.fromisoformat(today)
+        return current_date > due
 
     return False
-
 
 def member_summary(loans, today):
     """Calculate a member's loan summary."""
@@ -61,7 +62,7 @@ def member_summary(loans, today):
         if is_overdue(loan["due_on"], loan["returned_on"], today):
             overdue += 1
 
-        total_fine += loan["fines"]
+        total_fine += loan["fine"]
 
     return {
         "active_loans": active,
