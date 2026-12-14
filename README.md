@@ -1,65 +1,119 @@
 Kalvi Reading Room – Backend API
 
-A REST API built using Python, Flask and SQLite for managing books in the Kalvi Reading Room library.
+A RESTful API for managing books in a library using Python, Flask and SQLite.
 
 Technologies Used
 
-- Python
+- Python 3
 - Flask
 - SQLite3
+- REST API
+- JSON
 
 Project Setup
 
-1. Clone the repository
+1. Clone the Repository
 
-git clone YOUR_GITHUB_REPOSITORY_URL
-cd YOUR_REPOSITORY_FOLDER
+Clone the project repository and navigate to the project directory.
 
-2. Create a virtual environment
+2. Create a Virtual Environment
 
-python -m venv .venv
+python3 -m venv .venv
 
-3. Activate the environment
+3. Activate the Virtual Environment
 
 source .venv/bin/activate
 
-4. Install dependencies
+4. Install Dependencies
 
 pip install -r requirements.txt
 
-5. Run the application
+5. Run the Application
 
 python app.py
 
-The API runs at:
+The Flask application will start at:
 
-"http://127.0.0.1:5000"
+API Base URL: "http://127.0.0.1:5000"
 
-The database is initialized automatically when the database file does not exist.
+The application uses SQLite for database storage. The database is initialized automatically when the application starts and the database file does not exist.
 
 API Endpoints
 
-Method| Endpoint| Description| Success Status
-GET| "/health"| Checks API health| 200
-GET| "/books"| Retrieves all books| 200
-GET| "/books?category=tamil"| Filters books by category| 200
-GET| "/books?search=the"| Searches books by title| 200
-GET| "/books?category=science&search=THE"| Filters by category and title| 200
-GET| "/books/<id>"| Retrieves a specific book| 200
-POST| "/books"| Creates a new book| 201
-PUT| "/books/<id>"| Updates an existing book| 200
-DELETE| "/books/<id>"| Deletes a book| 204
+HTTP Method| Endpoint| Description| Success Status
+GET| "/health"| Checks whether the API is running.| 200 OK
+GET| "/books"| Retrieves all books with their availability.| 200 OK
+GET| "/books?category=tamil"| Retrieves books filtered by category.| 200 OK
+GET| "/books?search=the"| Searches books by title.| 200 OK
+GET| "/books?category=science&search=THE"| Filters books by category and title together.| 200 OK
+GET| "/books/<id>"| Retrieves a specific book by its ID.| 200 OK
+POST| "/books"| Adds a new book to the library.| 201 Created
+PUT| "/books/<id>"| Updates an existing book.| 200 OK
+DELETE| "/books/<id>"| Deletes a book if it has no loan records.| 204 No Content
+
+Example API Responses
+
+Health Check
+
+Request:
+
+GET /health
+
+Response:
+
+{
+    "status": "ok"
+}
+
+Get All Books
+
+Request:
+
+GET /books
+
+Response:
+
+{
+    "count": 10,
+    "books": []
+}
+
+The actual response contains the book records, including their availability.
 
 Error Responses
 
-Status Code| Description
-404| Book not found
-409| Book cannot be deleted because it has loans
+HTTP Status| Description
+404 Not Found| The requested book does not exist.
+409 Conflict| The book cannot be deleted because it has loans.
 
-Running the Application
+Testing the API
 
-python app.py
+The API can be tested using curl from the terminal.
 
-Testing
+Example:
 
-Use curl or Postman to test the API endpoints.
+curl -i http://127.0.0.1:5000/health
+
+To retrieve all books:
+
+curl -i http://127.0.0.1:5000/books
+
+Project Structure
+
+project/
+├── app.py
+├── schema.sql
+├── seed.sql
+├── queries.sql
+├── requirements.txt
+├── README.md
+├── .gitignore
+└── .venv/
+
+The ".venv/" directory is local to the development environment and should not be committed to Git.
+
+Developer
+
+Role: Back-end Developer
+Project: Kalvi Reading Room
+Assessment: JRBA Back-end Developer Practical Task
