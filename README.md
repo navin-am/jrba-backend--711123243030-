@@ -1,105 +1,38 @@
-Kalvi Reading Room – Backend API
+Kalvi Reading Room
 
-A RESTful API for managing books in a library using Python, Flask and SQLite.
+A Flask and SQLite backend API for managing library books, members and book loans.
 
-Technologies Used
+How to Run
 
-- Python 3
-- Flask
-- SQLite3
-- REST API
-- JSON
+1. Create a virtual environment
 
-Project Setup
+python -m venv .venv
 
-1. Clone the Repository
-
-Clone the project repository and navigate to the project directory.
-
-2. Create a Virtual Environment
-
-python3 -m venv .venv
-
-3. Activate the Virtual Environment
+2. Activate the environment
 
 source .venv/bin/activate
 
-4. Install Dependencies
+3. Install dependencies
 
 pip install -r requirements.txt
 
-5. Run the Application
+4. Start the application
 
 python app.py
 
-The Flask application will start at:
-
 API Base URL: "http://127.0.0.1:5000"
 
-The application uses SQLite for database storage. The database is initialized automatically when the application starts and the database file does not exist.
+The database is initialized automatically if "library.db" does not exist.
 
 API Endpoints
 
-HTTP Method| Endpoint| Description| Success Status
-GET| "/health"| Checks whether the API is running.| 200 OK
-GET| "/books"| Retrieves all books with their availability.| 200 OK
-GET| "/books?category=tamil"| Retrieves books filtered by category.| 200 OK
-GET| "/books?search=the"| Searches books by title.| 200 OK
-GET| "/books?category=science&search=THE"| Filters books by category and title together.| 200 OK
-GET| "/books/<id>"| Retrieves a specific book by its ID.| 200 OK
-POST| "/books"| Adds a new book to the library.| 201 Created
-PUT| "/books/<id>"| Updates an existing book.| 200 OK
-DELETE| "/books/<id>"| Deletes a book if it has no loan records.| 204 No Content
-
-Example API Responses
-
-Health Check
-
-Request:
-
-GET /health
-
-Response:
-
-{
-    "status": "ok"
-}
-
-Get All Books
-
-Request:
-
-GET /books
-
-Response:
-
-{
-    "count": 10,
-    "books": []
-}
-
-The actual response contains the book records, including their availability.
-
-Error Responses
-
-HTTP Status| Description
-404 Not Found| The requested book does not exist.
-409 Conflict| The book cannot be deleted because it has loans.
-
-Testing the API
-
-The API can be tested using curl from the terminal.
-
-Example:
-
-curl -i http://127.0.0.1:5000/health
-
-To retrieve all books:
-
-curl -i http://127.0.0.1:5000/books
-
-Developer:
-
-Role: Back-end Developer
-Project: Kalvi Reading Room
-Assessment: JRBA Back-end Developer Practical Task
+Method| Path| Description| Success Status
+GET| "/health"| Check API status| 200
+GET| "/books"| Retrieve all books with optional category and title search filters| 200
+GET| "/books/<id>"| Retrieve a book by ID| 200
+POST| "/books"| Create a new book| 201
+PUT| "/books/<id>"| Update an existing book| 200
+DELETE| "/books/<id>"| Delete a book without loan records| 204
+POST| "/loans"| Create a book loan| 201
+POST| "/loans/<id>/return"| Return a book and calculate its fine| 200
+GET| "/members/<id>/summary"| Retrieve a member's loan summary| 200
