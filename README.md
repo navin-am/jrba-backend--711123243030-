@@ -1,4 +1,4 @@
-# Kalvi Reading Room " Books REST API
+# Kalvi Reading Room  Books REST API
 
 ## 1. Project Overview
 
@@ -180,11 +180,7 @@ curl -i "http://127.0.0.1:5000/books?search=the"
 | `requirements.txt` | Python package dependencies. |
 | `.gitignore` | Specifies files and folders to exclude from Git. |
 | `README.md` | Project documentation. |
-
 ---
 
-## 10. Project Information
 
-- Project: Kalvi Reading Room â€“ Books REST API
-- Assessment: JRBA â€“ Back-end Developer
-- Technologies: Python, Flask, SQLite
+
