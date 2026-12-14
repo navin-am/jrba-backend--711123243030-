@@ -9,7 +9,7 @@ MAX_ACTIVE_LOANS = 3
 def due_date(borrowed_on):
     """Return the due date for a book."""
     borrowed = date.fromisoformat(borrowed_on)
-    return str(borrowed + timedelta(days=LOAN_DAYS - 1))
+    return str(borrowed + timedelta(days=LOAN_DAYS))
 
 
 def days_late(due_on, returned_on):
