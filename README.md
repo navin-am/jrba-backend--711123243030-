@@ -1,4 +1,4 @@
-# Kalvi Reading Room â€“ Books REST API
+# Kalvi Reading Room " Books REST API
 
 ## 1. Project Overview
 
